@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-__HASH__'; style-src 'unsafe-inline'; img-src https: data:; media-src https:; connect-src wss: https: ws://localhost:* ws://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Pocket Nostr</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%3E%3Crect%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22116%22%20fill%3D%22%236B3FE0%22/%3E%3Cpath%20d%3D%22M216%20220h80l18%20128H198z%22%20fill%3D%22%23FFF1D6%22/%3E%3Cpath%20d%3D%22M84%20232C84%20126%20160%2064%20256%2064s172%2062%20172%20168c0%2020-16%2028-40%2028H124c-24%200-40-8-40-28z%22%20fill%3D%22%23FF8A5B%22/%3E%3Ccircle%20cx%3D%22194%22%20cy%3D%22152%22%20r%3D%2232%22%20fill%3D%22%23FFF1D6%22/%3E%3Ccircle%20cx%3D%22332%22%20cy%3D%22182%22%20r%3D%2234%22%20fill%3D%22%23FFF1D6%22/%3E%3Cpath%20d%3D%22M84%20300h344v52c0%2062-82%20102-172%20126-90-24-172-64-172-126z%22%20fill%3D%22%23F1EBFF%22/%3E%3C/svg%3E">
+<style>
+:root { color-scheme: light dark; --line: #8884; --accent: #7c4dff; }
+body { font: 15px/1.45 system-ui, sans-serif; max-width: 620px; margin: 0 auto; padding: 16px; }
+[hidden] { display: none !important; }
+h1 { font-size: 18px; margin: 0; display: flex; align-items: center; gap: 8px; }
+h1 svg { width: 30px; height: 30px; flex: none; }
+.top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+textarea, input { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+button { font: inherit; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+button:disabled { opacity: .5; }
+button.quiet { background: none; color: inherit; border-color: var(--line); font-size: 13px; padding: 3px 10px; }
+.row { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin: 8px 0; }
+nav { display: flex; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+nav button.on { border-color: var(--accent); font-weight: 600; }
+#status { min-height: 1.4em; font-size: 13px; opacity: .8; margin: 8px 0; }
+article { border-bottom: 1px solid var(--line); padding: 12px 0; }
+article header { display: flex; gap: 8px; align-items: center; }
+.avatar { width: 36px; height: 36px; flex: none; border-radius: 50%; object-fit: cover; background: var(--line); display: inline-flex; align-items: center; justify-content: center; font-weight: 600; }
+time, .context, .empty, #using { font-size: 12px; opacity: .65; }
+.body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; }
+.center { text-align: center; margin: 24px 0; }
+#qr { max-width: 100%; height: auto; image-rendering: pixelated; border-radius: 8px; }
+.quote, .boost, .zap { margin-left: 8px; }
+.zapform { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.zapform small { width: 100%; }
+.zapform input { width: 110px; }
+.picture { display: block; margin: 6px 0; }
+.picture img { display: block; max-width: 100%; max-height: 480px; border-radius: 8px; }
+.file { display: flex; gap: 8px; justify-content: space-between; align-items: center; margin-top: 4px; }
+.original { border-left: 3px solid var(--line); padding: 4px 0 4px 10px; margin: 4px 0 8px; font-size: 14px; }
+button.who { background: none; border: 0; padding: 0; color: inherit; display: inline-flex; }
+.profile { border-bottom: 1px solid var(--line); padding: 10px 0; }
+.profile header { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+.npub { overflow-wrap: anywhere; opacity: .65; }
+.picture img { cursor: zoom-in; }
+.body.folded { max-height: 9em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+#viewer { border: 0; padding: 0; background: none; max-width: 96vw; max-height: 96vh; text-align: center; cursor: zoom-out; }
+#viewer::backdrop { background: #000d; }
+#big { display: block; margin: 0 auto 8px; max-width: 96vw; max-height: 86vh; }
+#viewer button { color: #fff; }
+.menu { margin-left: auto; position: relative; }
+.items { position: absolute; right: 0; top: 100%; z-index: 2; background: Canvas; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 16px #0004; padding: 4px; white-space: nowrap; }
+.items button { display: block; width: 100%; text-align: left; background: none; border: 0; color: CanvasText; font-size: 13px; }
+.items button:hover { background: var(--line); }
+.details { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 13px; margin: 8px 0; }
+.details dt { opacity: .65; }
+.details dd { margin: 0; overflow-wrap: anywhere; }
+.details .body { margin: 0; }
+.profile .avatar { width: 80px; height: 80px; font-size: 28px; }
+button.zoom { cursor: zoom-in; }
+.like, .open-thread, .older { margin-left: 8px; }
+video { display: block; max-width: 100%; max-height: 480px; border-radius: 8px; margin: 6px 0; }
+button.tag { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); }
+.page { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+button.chat { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; width: 100%; text-align: left; background: none; color: inherit; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 10px 0; }
+button.chat span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; opacity: .75; }
+.bubble { max-width: 80%; margin: 8px 0; padding: 6px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.bubble.mine { margin-left: auto; background: #7c4dff22; }
+.bubble small { display: block; font-size: 11px; opacity: .7; }
+.dm-setup { margin-top: 20px; }
+.mention, a { color: var(--accent); }
+details { margin: 16px 0; font-size: 13px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="logo" viewBox="0 0 512 512"><rect width="512" height="512" rx="116" fill="#6B3FE0"/><path d="M216 220h80l18 128H198z" fill="#FFF1D6"/><path d="M84 232C84 126 160 64 256 64s172 62 172 168c0 20-16 28-40 28H124c-24 0-40-8-40-28z" fill="#FF8A5B"/><circle cx="194" cy="152" r="32" fill="#FFF1D6"/><circle cx="332" cy="182" r="34" fill="#FFF1D6"/><path d="M84 300h344v52c0 62-82 102-172 126-90-24-172-64-172-126z" fill="#F1EBFF"/></symbol></svg>
+<p id="status" role="status"></p>
+<section id="login">
+  <h1><svg viewBox="0 0 512 512" aria-hidden="true"><use href="#logo"/></svg>Pocket Nostr</h1>
+  <div class="center">
+    <button id="amber" type="button">Log in with a remote signer</button>
+    <div id="pairing" hidden>
+      <p>In your signer app (such as Amber), scan this code and approve.</p>
+      <canvas id="qr" aria-label="Signer pairing QR code"></canvas>
+      <div class="row"><input id="pair-link" readonly><button type="button" id="pair-copy" class="quiet">Copy</button><button type="button" id="pair-cancel" class="quiet">Cancel</button></div>
+    </div>
+  </div>
+  <details><summary>Use a bunker:// link instead</summary>
+    <form id="login-form">
+      <input id="bunker" type="password" placeholder="bunker://…" autocomplete="off" required>
+      <div class="row"><button id="connect">Sign in</button></div>
+    </form>
+  </details>
+  <details><summary>Relays (optional)</summary>
+    <p>Leave empty to use the defaults and the relay list on your account.</p>
+    <textarea id="login-relays" rows="3" placeholder="wss://…  one per line"></textarea>
+  </details>
+</section>
+<main id="app" hidden>
+  <div class="top"><h1><svg viewBox="0 0 512 512" aria-hidden="true"><use href="#logo"/></svg>Pocket Nostr</h1><span><button id="notify" class="quiet" type="button">🔕 Off</button> <button id="signout" class="quiet">Sign out</button></span></div>
+  <form id="search-form" class="row"><input id="search" type="search" placeholder="Search words, #tag or npub" aria-label="Search"><button class="quiet">Search</button></form>
+  <form id="compose">
+    <div id="replying" class="row" hidden><span id="replying-to"></span><button type="button" id="cancel-reply" class="quiet">Cancel</button></div>
+    <textarea id="text" rows="3" placeholder="What's happening?"></textarea>
+    <div id="attached"></div>
+    <input id="file" type="file" multiple hidden>
+    <div class="row"><button type="button" id="attach" class="quiet">Attach</button><small>Ctrl+Enter</small><button id="post">Post</button></div>
+  </form>
+  <nav><button id="tab-feed" class="quiet on">Feed</button><button id="tab-mentions" class="quiet">Mentions<span id="mention-new" role="img" aria-label="new mentions" hidden> 🍄</span></button><button id="tab-messages" class="quiet">Messages</button></nav>
+  <div id="notes"></div>
+  <form id="dm-compose" hidden>
+    <textarea id="dm-text" rows="2" placeholder="Private message" aria-label="Private message"></textarea>
+    <div class="row"><small>Ctrl+Enter</small><button id="dm-send">Send</button></div>
+  </form>
+  <details><summary>Muted</summary><div id="muted"></div></details>
+  <details id="wallet-box"><summary>Zaps (wallet)</summary>
+    <form id="wallet-form">
+      <p>Paste an NWC link. Give it a small budget: it is saved in this browser and can spend up to that.</p>
+      <input id="wallet" type="password" placeholder="nostr+walletconnect://…" autocomplete="off">
+      <div class="row"><button>Connect wallet</button></div>
+    </form>
+    <div id="wallet-on" class="row"><span>Wallet connected.</span><button type="button" id="wallet-off" class="quiet">Disconnect</button></div>
+  </details>
+  <details><summary>Relays</summary>
+    <p id="using"></p>
+    <textarea id="relays" rows="4" placeholder="Empty = your published relay list"></textarea>
+    <div class="row"><button type="button" id="save-relays">Save and reload</button></div>
+  </details>
+</main>
+<dialog id="viewer" aria-label="Enlarged image"><img id="big" alt="Enlarged picture" referrerpolicy="no-referrer"><button class="quiet" autofocus>Close</button></dialog>
+<script>__SCRIPT__</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{
+  "name": "pocket-nostr",
+  "version": "1.0.0",
+  "description": "A Nostr client in a single HTML file",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test.mjs && node test2.mjs"
+  },
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@scure/base": "^2.5.1",
+    "nostr-tools": "^2.26.1",
+    "qrcode-generator": "^2.0.4"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "jsqr": "^1.4.0",
+    "playwright": "^1.66.1",
+    "pngjs": "^7.0.0",
+    "ws": "^8.23.4"
+  }
+}
