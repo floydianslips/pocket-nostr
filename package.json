@@ -7,6 +7,7 @@
     "test": "node test.mjs && node test2.mjs"
   },
   "private": true,
+  "license": "MIT",
   "type": "module",
   "dependencies": {
     "@scure/base": "^2.5.1",

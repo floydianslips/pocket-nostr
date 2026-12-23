@@ -20,4 +20,4 @@ The tests expect Google Chrome at `/usr/bin/google-chrome`.
 
 ## Licence
 
-No licence has been chosen yet, so all rights are reserved. See `THIRD_PARTY_NOTICES.md` for bundled libraries.
+MIT, see `LICENSE`. See `THIRD_PARTY_NOTICES.md` for bundled libraries.
