@@ -99,6 +99,7 @@ await context.addInitScript(([R]) => {
   window.notes = []
   window.Notification = class { static permission = 'granted'; static requestPermission() { return Promise.resolve('granted') } constructor(title) { window.notes.push(title) } }
 }, [R])
+await context.addInitScript(() => { if (!localStorage.getItem('pn.parts')) localStorage.setItem('pn.parts', JSON.stringify(['dm', 'zaps', 'media', 'social', 'discover'])) })
 const page = await context.newPage()
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))

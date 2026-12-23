@@ -50,6 +50,7 @@ b.on('message', (raw) => {
 })
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome' })
 const page = await browser.newPage({ viewport: { width: 700, height: 800 } })
+await page.addInitScript(() => { if (!localStorage.getItem('pn.parts')) localStorage.setItem('pn.parts', JSON.stringify(['dm', 'zaps', 'media', 'social', 'discover'])) })
 const errors = []
 let step = 'start'
 page.on('pageerror', (e) => errors.push(e.message))

@@ -4,7 +4,7 @@
   "description": "A Nostr client in a single HTML file",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node test.mjs && node test2.mjs"
+    "test": "node test.mjs && node test2.mjs && node test3.mjs"
   },
   "private": true,
   "license": "MIT",

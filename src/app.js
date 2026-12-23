@@ -6,6 +6,7 @@ import { upload, DEFAULT_SERVERS, MAX_BYTES, CLEANED } from './upload.js'
 import { parseWallet, payUrl, zapInvoice, payInvoice, Unknown } from './zap.js'
 import { bytesToHex, hexToBytes } from 'nostr-tools/utils'
 import { message, wrap, unwrap, NotAMessage } from './dm.js'
+import { PARTS } from './parts.js'
 
 const DEFAULT_RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net']
 const PROFILE_INDEX = 'wss://purplepag.es'
@@ -17,6 +18,10 @@ const store = {
   set(k, v) { try { localStorage.setItem('pn.' + k, JSON.stringify(v)); return true } catch { return false } },
   del(k) { try { localStorage.removeItem('pn.' + k) } catch {} },
 }
+
+// Someone already signed in from before components existed keeps everything; a new user starts basic.
+const parts = new Set(store.get('parts') ?? (store.get('session') ? PARTS.map((p) => p.id) : []))
+const on = (id) => parts.has(id)
 
 const pool = new SimplePool()
 pool.enablePing = true
@@ -36,7 +41,7 @@ let muted = new Set(), publicMutes = new Set(), confirmUnfollow = null, followBu
 const boosting = new Set(), confirmBoost = new Set()
 const originals = new Map(), sought = new Set(), notFound = new Set()
 let seeking = [], seekTimer
-const feed = new Map(), mentions = new Map(), names = new Map(), profileTimes = new Map()
+const feed = new Map(), mentions = new Map(), names = new Map(), handles = new Map(), profileTimes = new Map()
 const wanted = new Set(), asked = new Set()
 const payInfo = new Map(), zapping = new Set()
 let zapOpen = null, pairing = null
@@ -81,8 +86,7 @@ async function amberLogin() {
     relays: (store.get('relays') || DEFAULT_RELAYS).slice(0, 2),
     secret: bytesToHex(generateSecretKey()).slice(0, 32),
     // Changing the follow list or DM relay list is left out, so the signer can ask each time.
-    perms: ['get_public_key', 'sign_event:1', 'sign_event:6', 'sign_event:7', 'sign_event:13', 'sign_event:9734',
-      'sign_event:22242', 'sign_event:24242', 'nip44_encrypt', 'nip44_decrypt'],
+    perms: ['get_public_key', 'sign_event:1', ...PARTS.filter((p) => on(p.id)).flatMap((p) => p.perms)],
     name: 'Pocket Nostr',
   })
   const attempt = pairing = new AbortController()
@@ -207,6 +211,49 @@ function showRelays() {
   $('using').textContent = 'Reading: ' + readRelays.join(', ') + '. Posting: ' + writeRelays.join(', ')
 }
 
+function showParts() {
+  $('tab-messages').hidden = !on('dm')
+  $('wallet-box').hidden = !on('zaps')
+  $('attach').hidden = !on('media')
+  $('search-form').hidden = !on('discover')
+  $('part-list').replaceChildren(...PARTS.map(({ id, name, about }) => {
+    const label = el('label', 'part')
+    const box = el('input')
+    box.type = 'checkbox'
+    box.id = 'part-' + id
+    box.checked = on(id)
+    box.onchange = () => setPart(id, box.checked)
+    const text = el('span')
+    text.append(el('strong', '', name), el('small', '', about))
+    label.append(box, text)
+    return label
+  }))
+}
+
+// Takes effect at once, without reloading.
+function setPart(id, wanted) {
+  if (wanted) parts.add(id)
+  else parts.delete(id)
+  store.set('parts', [...parts])
+  if (!wanted && id === 'dm') {
+    dmSub?.close()
+    dmSub = null
+    if (myDmRelays?.length) dmPool.close(myDmRelays)
+    dmStarted = live = false
+    queue = []
+    failures = 0
+    seenWraps.clear()
+    chats.clear()
+    $('dm-text').value = ''
+  }
+  if (!wanted && id === 'zaps') zapOpen = null
+  if (!wanted && id === 'media') { attached = []; showAttached() }
+  if (!wanted && id === 'social') { confirmBoost.clear(); if (quoting) setReply(null) }
+  showParts()
+  show(current())
+  $('part-' + id).focus()
+}
+
 function watch() {
   subs.forEach((sub) => sub.close())
   subs = []
@@ -228,6 +275,8 @@ async function start() {
   seenAhead = store.get('seenAhead:' + me) || []
   mentionsSeen = store.get('mentionsSeen:' + me) ?? Math.floor(Date.now() / 1000)
   store.set('mentionsSeen:' + me, mentionsSeen)
+  store.set('parts', [...parts])
+  showParts()
   showMuted()
   showNotify()
   const cache = store.get('cache')
@@ -336,6 +385,7 @@ function applyProfile(ev) {
       profileTimes.set(ev.pubkey, ev.created_at)
       const name = String(p.display_name || p.name || '').trim().slice(0, 50)
       if (name) names.set(ev.pubkey, name)
+      handles.set(ev.pubkey, String(p.name || '').trim().slice(0, 50))
       if (/^https:\/\/\S+$/.test(p.picture || '')) faces.set(ev.pubkey, p.picture)
       else faces.delete(ev.pubkey)
     } catch {}
@@ -358,7 +408,7 @@ function el(tag, className, text) {
 const IMAGE = /^https:\/\/[^?#]+\.(?:jpe?g|png|gif|webp|avif)(?:[?#].*)?$/i
 const VIDEO = /^https:\/\/[^?#]+\.(?:mp4|webm|mov|m4v)(?:[?#].*)?$/i
 
-const videosIn = (ev) => unique((ev.content.match(/https:\/\/[^\s<>"]+/g) || []).filter((u) => VIDEO.test(u))).slice(0, 4)
+const videosIn = (ev) => !on('media') ? [] : unique((ev.content.match(/https:\/\/[^\s<>"]+/g) || []).filter((u) => VIDEO.test(u))).slice(0, 4)
 
 // Nothing is downloaded until play is pressed.
 function video(ev, url) {
@@ -374,6 +424,7 @@ function video(ev, url) {
 }
 
 function imagesIn(ev) {
+  if (!on('media')) return []
   const tagged = ev.tags.filter((t) => t[0] === 'imeta' && t.some((f) => /^m image\//.test(f)))
     .map((t) => t.find((f) => f.startsWith('url '))?.slice(4))
   const linked = ev.content.match(/https:\/\/[^\s<>"]+/g) || []
@@ -422,7 +473,7 @@ function body(text) {
       const a = el('a', '', part)
       a.href = part; a.target = '_blank'; a.rel = 'noopener noreferrer'
       box.append(a)
-    } else if (/^#[\p{L}\p{N}_]+$/u.test(part) && /\p{L}/u.test(part)) {
+    } else if (on('discover') && /^#[\p{L}\p{N}_]+$/u.test(part) && /\p{L}/u.test(part)) {
       const tag = el('button', 'tag', part)
       tag.type = 'button'
       tag.onclick = () => openSearch(part)
@@ -622,6 +673,9 @@ function go(change) {
 
 function show(state) {
   const next = { ...HOME, ...state }
+  // History can hold views belonging to a component that has since been switched off.
+  if (!on('discover')) next.search = null
+  if (!on('dm')) { next.peer = null; if (next.tab === 'messages') next.tab = 'feed' }
   const moved = ['viewing', 'thread', 'search'].some((k) => next[k] !== current()[k])
   tab = next.tab || 'feed'
   peer = next.peer
@@ -774,7 +828,7 @@ function profileHeader(pk) {
     mute.onclick = () => setMuted(pk, !muted.has(pk))
     const chat = el('button', 'quiet', 'Message')
     chat.onclick = () => openChat(pk)
-    row.prepend(follow, mute, chat)
+    row.prepend(...[on('social') && follow, mute, on('dm') && chat].filter(Boolean))
   }
   box.append(back, head, profileDetails(pk), body(abouts.get(pk) || ''), el('small', 'npub', npub), row)
   return box
@@ -873,8 +927,8 @@ function note(ev, inThread) {
     confirmBoost.add(ev.id)
     render()
   }
-  card.append(quote, again)
-  askReactions(ev.id)
+  if (on('social')) card.append(quote, again)
+  if (on('social')) askReactions(ev.id)
   const likes = reactions.get(ev.id)
   const mine = likes?.has(me)
   const like = el('button', 'quiet like', `${mine ? '♥' : '♡'} ${likes?.size || 'Like'}`)
@@ -883,9 +937,9 @@ function note(ev, inThread) {
   like.onclick = () => react(ev)
   const whole = el('button', 'quiet open-thread', 'Thread')
   whole.onclick = () => openThread(ev)
-  card.append(like)
+  if (on('social')) card.append(like)
   if (!inThread) card.append(whole)
-  if (ev.pubkey !== me && payUrl(payInfo.get(ev.pubkey))) {
+  if (on('zaps') && ev.pubkey !== me && payUrl(payInfo.get(ev.pubkey))) {
     const zap = el('button', 'quiet zap', '⚡ Zap')
     zap.disabled = zapping.has(ev.id)
     zap.onclick = () => {
@@ -1025,6 +1079,7 @@ function render() {
   if (typing) $('notes').querySelector('.zapform input')?.focus()
   if (startingChat) $('new-chat')?.focus()
   $('compose').hidden = inMessages
+  if (!$('people').hidden) suggest()
   markMentions()
   $('dm-compose').hidden = !(inMessages && peer)
   showSendState()
@@ -1235,7 +1290,10 @@ async function openMessages() {
   if (dmStarted) return
   dmStarted = true
   dmState = 'Looking for your DM relays…'
-  dmRelayEvent = await fetchDmRelays(me)
+  const found = await fetchDmRelays(me)
+  // Switched off, or off and on again, while looking.
+  if (!on('dm') || dmSub) return
+  dmRelayEvent = found
   myDmRelays = relayTags(dmRelayEvent)
   listenForMessages()
   render()
@@ -1270,6 +1328,7 @@ async function decryptNext() {
     render()
     try {
       const msg = await unwrap(signer, item.envelope)
+      if (!on('dm')) break
       failures = 0
       const other = msg.pubkey === me ? msg.tags.find((t) => t[0] === 'p')?.[1] : msg.pubkey
       if (other) {
@@ -1541,6 +1600,94 @@ async function mediaServers() {
 
 const hashtags = (text) => unique([...text.matchAll(/(?<![\p{L}\p{N}_&/])#([\p{L}\p{N}_]*\p{L}[\p{L}\p{N}_]*)/gu)].map((m) => m[1].toLowerCase())).map((t) => ['t', t])
 
+// ---- tagging people. The box shows @name; the post itself carries their key.
+const tagged = new Map()
+let picking = null, dismissed = -1
+
+const plainName = (pk) => nameOf(pk).replace(/\s+/g, ' ').replace(/^@+/, '')
+
+function matches(query) {
+  const q = query.toLowerCase()
+  const score = (pk) => {
+    const known = [names.get(pk), handles.get(pk)].filter(Boolean).map((n) => n.toLowerCase().replace(/^@+/, ''))
+    if (!known.length) return 0
+    const fit = known.some((n) => n.startsWith(q)) ? 3 : known.some((n) => n.split(/\s+/).some((w) => w.startsWith(q))) ? 2 : known.some((n) => n.includes(q)) ? 1 : 0
+    return fit && fit + (follows?.includes(pk) ? 3 : 0)
+  }
+  return unique([...follows || [], ...names.keys()]).filter((pk) => pk !== me && !isMuted(pk))
+    .map((pk) => [pk, score(pk)]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([pk]) => pk)
+}
+
+function closePeople() {
+  picking = null
+  $('people').hidden = true
+  $('text').removeAttribute('aria-activedescendant')
+}
+
+// Offers names while the cursor is at the end of an @word.
+function suggest() {
+  const box = $('text')
+  const word = box.selectionStart === box.selectionEnd && box.value.slice(0, box.selectionStart).match(/(?<![^\s([{"'])@([^\s@]{0,30})$/)
+  if (!word || document.activeElement !== box) { dismissed = -1; return closePeople() }
+  if (word.index === dismissed) return closePeople()
+  follows?.forEach(want)
+  const list = matches(word[1])
+  if (!list.length) return closePeople()
+  const chosen = picking?.query === word[1] && list.includes(picking.chosen) ? picking.chosen : list[0]
+  picking = { start: word.index, end: box.selectionStart, query: word[1], list, chosen }
+  $('people').replaceChildren(...list.map((pk) => {
+    const row = el('div', 'person')
+    row.id = 'person-' + pk
+    row.setAttribute('role', 'option')
+    row.setAttribute('aria-selected', pk === chosen)
+    // Names are not unique, so part of the key is shown too.
+    row.append(avatar({ id: 'person' + pk, pubkey: pk }), el('span', '', plainName(pk)), el('small', '', (follows?.includes(pk) ? 'Following · ' : '') + npubEncode(pk).slice(0, 12) + '…'))
+    // Keeps the cursor in the text box.
+    row.onmousedown = (e) => e.preventDefault()
+    row.onclick = () => tagPerson(pk)
+    return row
+  }))
+  $('people').hidden = false
+  box.setAttribute('aria-activedescendant', 'person-' + chosen)
+}
+
+function tagPerson(pk) {
+  let label = '@' + plainName(pk)
+  if (tagged.has(label) && tagged.get(label) !== pk) label += '-' + npubEncode(pk).slice(5, 13)
+  tagged.set(label, pk)
+  $('text').setRangeText(label + ' ', picking.start, picking.end, 'end')
+  closePeople()
+  $('text').focus()
+}
+
+function peopleKey(e) {
+  if (!picking || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+  const { list, chosen } = picking
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    picking.chosen = list[(list.indexOf(chosen) + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length]
+    suggest()
+  } else if (e.key === 'Enter' || e.key === 'Tab') tagPerson(chosen)
+  else if (e.key === 'Escape') { dismissed = picking.start; closePeople() }
+  else return
+  e.preventDefault()
+}
+
+// Turns chosen @names and pasted npubs into nostr: links, and lists who they point to.
+function withPeople(text) {
+  const people = []
+  const labels = [...tagged.keys()].sort((a, b) => b.length - a.length).map((l) => l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const pattern = new RegExp(`https?://\\S+|(?<![\\p{L}\\p{N}_/])(?:${[...labels, '(?:nostr:|@)?(?:npub|nprofile)1[a-z0-9]+'].join('|')})(?![\\p{L}\\p{N}_])`, 'gu')
+  const content = text.replace(pattern, (found) => {
+    if (/^https?:/.test(found)) return found
+    const code = found.replace(/^(?:nostr:|@)/, '')
+    const pk = tagged.get(found) || keyFrom(code)
+    if (!pk) return found
+    people.push(pk)
+    return 'nostr:' + (tagged.has(found) ? npubEncode(pk) : code)
+  })
+  return { content, people: unique(people) }
+}
+
 async function post(e) {
   e?.preventDefault()
   const text = $('text').value.trim()
@@ -1559,16 +1706,21 @@ async function post(e) {
       media.push(uploaded.get(file))
     }
     const link = quoted && 'nostr:' + neventEncode({ id: quoted.id, author: quoted.pubkey, relays: [writeRelays[0]] })
-    const content = [text, ...media.map((m) => m.url), link].filter(Boolean).join('\n')
+    const { content: written, people } = withPeople(text)
+    const content = [written, ...media.map((m) => m.url), link].filter(Boolean).join('\n')
+    const tags = [...hashtags(written), ...(parent ? replyTags(parent) : []), ...(quoted ? [['q', quoted.id, writeRelays[0], quoted.pubkey], ['p', quoted.pubkey]] : []), ...media.map((m) => m.tag)]
+    for (const pk of people) if (pk !== me && !tags.some((t) => t[0] === 'p' && t[1] === pk)) tags.push(['p', pk])
     status('Waiting for your signer…')
     const event = await signer.signEvent({
       kind: 1, content, created_at: Math.floor(Date.now() / 1000),
-      tags: [...hashtags(text), ...(parent ? replyTags(parent) : []), ...(quoted ? [['q', quoted.id, writeRelays[0], quoted.pubkey], ['p', quoted.pubkey]] : []), ...media.map((m) => m.tag)],
+      tags,
     })
     status('Sending…')
     const sent = await send(event)
     add(feed, event)
     $('text').value = ''
+    tagged.clear()
+    closePeople()
     attached = []
     setReply(null)
     status(`Posted to ${sent} of ${writeRelays.length} relays.`)
@@ -1609,7 +1761,10 @@ $('wallet-form').onsubmit = connectWallet
 $('wallet-off').onclick = () => { store.del('wallet'); zapOpen = null; showWallet(); render(); status('Wallet disconnected.') }
 showWallet()
 $('compose').onsubmit = post
-$('text').onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) post(e) }
+$('text').onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) post(e); else peopleKey(e) }
+$('text').oninput = $('text').onclick = suggest
+$('text').onkeyup = (e) => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) suggest() }
+$('text').onblur = closePeople
 $('file').onchange = () => attach($('file').files)
 $('attach').onclick = () => $('file').click()
 $('cancel-reply').onclick = () => setReply(null)

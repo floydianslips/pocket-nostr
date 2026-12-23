@@ -4,6 +4,10 @@ A Nostr client in a single HTML file. Download `pocket-nostr.html`, open it in a
 
 Features: feed, posting, replies, threads, mentions, private messages (NIP-17), zaps through Nostr Wallet Connect, likes, boosts, quotes, follow, mute, search, attachments and notifications.
 
+## Components
+
+A new sign-in starts with a basic feed, posting, replies, mentions and mute. Switch the rest on under **Add components**: Messages, Zaps, Media, Social (likes, boosts, quotes, follow) and Discover (search, hashtags). Anything switched off asks no relay for its data and is left out of the permissions requested when pairing by QR code. Permissions a signer has already granted are not withdrawn by switching a component off.
+
 ## Status
 
 Experimental. It has had **no security review** and has only been tested against stand-in relays, signer and wallet. It handles private messages and payments, so use it at your own risk.

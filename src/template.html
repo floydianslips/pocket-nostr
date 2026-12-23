@@ -67,8 +67,19 @@ button.chat span { overflow: hidden; white-space: nowrap; text-overflow: ellipsi
 .bubble.mine { margin-left: auto; background: #7c4dff22; }
 .bubble small { display: block; font-size: 11px; opacity: .7; }
 .dm-setup { margin-top: 20px; }
+.writing { position: relative; }
+#people { position: absolute; left: 0; right: 0; top: 100%; z-index: 3; background: Canvas; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 16px #0004; padding: 4px; }
+.person { display: flex; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+.person[aria-selected=true] { background: var(--line); }
+.person .avatar { width: 28px; height: 28px; font-size: 13px; }
+.person span:not(.avatar) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.person small { margin-left: auto; flex: none; opacity: .65; }
 .mention, a { color: var(--accent); }
 details { margin: 16px 0; font-size: 13px; }
+#parts { margin: 8px 0; }
+.part { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; }
+.part small { display: block; opacity: .7; }
+.part input { width: auto; margin: 2px 0 0; }
 </style>
 </head>
 <body>
@@ -97,10 +108,14 @@ details { margin: 16px 0; font-size: 13px; }
 </section>
 <main id="app" hidden>
   <div class="top"><h1><svg viewBox="0 0 512 512" aria-hidden="true"><use href="#logo"/></svg>Pocket Nostr</h1><span><button id="notify" class="quiet" type="button">🔕 Off</button> <button id="signout" class="quiet">Sign out</button></span></div>
+  <details id="parts"><summary>➕ Add components</summary><div id="part-list"></div></details>
   <form id="search-form" class="row"><input id="search" type="search" placeholder="Search words, #tag or npub" aria-label="Search"><button class="quiet">Search</button></form>
   <form id="compose">
     <div id="replying" class="row" hidden><span id="replying-to"></span><button type="button" id="cancel-reply" class="quiet">Cancel</button></div>
-    <textarea id="text" rows="3" placeholder="What's happening?"></textarea>
+    <div class="writing">
+      <textarea id="text" rows="3" placeholder="What's happening? Type @ to tag someone" aria-autocomplete="list" aria-controls="people"></textarea>
+      <div id="people" role="listbox" aria-label="People to tag" hidden></div>
+    </div>
     <div id="attached"></div>
     <input id="file" type="file" multiple hidden>
     <div class="row"><button type="button" id="attach" class="quiet">Attach</button><small>Ctrl+Enter</small><button id="post">Post</button></div>
